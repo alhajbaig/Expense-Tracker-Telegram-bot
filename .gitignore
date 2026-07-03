@@ -1,0 +1,23 @@
+# Python artifacts
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+env/
+ENV/
+venv.bak/
+
+# Local config
+.env
+
+# Database files
+*.db
+expense.db
+
+# VS Code
+.vscode/
+
+# macOS
+.DS_Store
