@@ -1,4 +1,6 @@
-from groq import Groq
+from groq import AsyncGroq
+import groq
+import asyncio
 from config import GROQ_API_KEY, CATEGORIES, MEMORY_LIMIT
 import json
 
@@ -7,7 +9,32 @@ import json
 # CREATE GROQ CLIENT
 # ---------------------------------------------
 
-client = Groq(api_key=GROQ_API_KEY)
+client = AsyncGroq(api_key=GROQ_API_KEY)
+
+
+# ---------------------------------------------
+# RETRY LOGIC FOR API CALLS
+# ---------------------------------------------
+
+async def call_groq_with_retry(api_call_func, *args, **kwargs):
+    """Call a Groq API function with retries on rate limit or connection errors."""
+    max_retries = 3
+    delay = 1
+    for attempt in range(max_retries):
+        try:
+            return await api_call_func(*args, **kwargs)
+        except groq.RateLimitError as e:
+            if attempt == max_retries - 1:
+                raise e
+            print(f"[Groq AI] Rate Limit hit. Retrying in {delay}s... Error: {e}")
+            await asyncio.sleep(delay)
+            delay *= 2
+        except (groq.APIConnectionError, groq.APIStatusError) as e:
+            if attempt == max_retries - 1:
+                raise e
+            print(f"[Groq AI] API Error (Attempt {attempt + 1}/{max_retries}). Retrying in {delay}s... Error: {e}")
+            await asyncio.sleep(delay)
+            delay *= 2
 
 
 # ---------------------------------------------
@@ -157,7 +184,7 @@ RULES:
 # ASK AI — ROUTE USER INTENT
 # ---------------------------------------------
 
-def ask_ai(user_message, user_id=None):
+async def ask_ai(user_message, user_id=None):
     """Classify user intent and extract structured data."""
 
     messages = [
@@ -178,16 +205,12 @@ def ask_ai(user_message, user_id=None):
     })
 
     try:
-        response = client.chat.completions.create(
-
+        response = await call_groq_with_retry(
+            client.chat.completions.create,
             model="llama-3.3-70b-versatile",
-
             temperature=0,
-
             response_format={"type": "json_object"},
-
             messages=messages
-
         )
 
         result = json.loads(
@@ -242,7 +265,7 @@ RULES:
 """
 
 
-def format_response(data_description, raw_data, currency_symbol="₹"):
+async def format_response(data_description, raw_data, currency_symbol="₹"):
     """Ask AI to format data into a beautiful natural language message."""
 
     prompt = f"""
@@ -257,12 +280,10 @@ Raw data:
 """
 
     try:
-        response = client.chat.completions.create(
-
+        response = await call_groq_with_retry(
+            client.chat.completions.create,
             model="llama-3.3-70b-versatile",
-
             temperature=0.7,
-
             messages=[
                 {"role": "system", "content": FORMATTER_PROMPT},
                 {"role": "user", "content": prompt}
@@ -279,7 +300,7 @@ Raw data:
 # ANALYZE RECEIPT IMAGE (VISION)
 # ---------------------------------------------
 
-def analyze_receipt_image(image_base64):
+async def analyze_receipt_image(image_base64):
     """Analyze a receipt photo using llama-3.2-11b-vision-preview and extract transaction info in JSON."""
     system_prompt = """
 You are an AI receipt scanner. Your job is to extract purchase information from receipt images.
@@ -304,7 +325,8 @@ Category Rules:
 Never return markdown, never use ```json, never explain. Return ONLY raw JSON.
 """
     try:
-        response = client.chat.completions.create(
+        response = await call_groq_with_retry(
+            client.chat.completions.create,
             model="llama-3.2-11b-vision-preview",
             temperature=0,
             response_format={"type": "json_object"},
@@ -341,7 +363,7 @@ Never return markdown, never use ```json, never explain. Return ONLY raw JSON.
 # AI FINANCIAL INSIGHTS
 # ---------------------------------------------
 
-def generate_financial_insights(summary_data, categories_data, recent_txns, budget=None, currency_symbol="₹"):
+async def generate_financial_insights(summary_data, categories_data, recent_txns, budget=None, currency_symbol="₹"):
     """Generate personalized financial insights using Groq."""
     
     budget_str = f"{currency_symbol}{budget:,.2f}" if budget else "Not Set"
@@ -381,7 +403,8 @@ Guidelines:
 """
 
     try:
-        response = client.chat.completions.create(
+        response = await call_groq_with_retry(
+            client.chat.completions.create,
             model="llama-3.3-70b-versatile",
             temperature=0.7,
             messages=[
@@ -400,10 +423,10 @@ Guidelines:
 
 if __name__ == "__main__":
 
-    while True:
+    async def main():
+        while True:
+            message = input("You : ")
+            result = await ask_ai(message, user_id=12345)
+            print(result)
 
-        message = input("You : ")
-
-        result = ask_ai(message, user_id=12345)
-
-        print(result)
+    asyncio.run(main())

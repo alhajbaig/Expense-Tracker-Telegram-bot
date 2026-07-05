@@ -194,7 +194,7 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await process_due_recurring_tasks(update.get_bot(), user_id)
 
     # Ask AI to classify intent
-    result = ask_ai(user_message, user_id=user_id)
+    result = await ask_ai(user_message, user_id=user_id)
 
     # Safety: ensure result is a proper dict
     if not isinstance(result, dict):
@@ -830,7 +830,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
         image_base64 = base64.b64encode(photo_bytes).decode("utf-8")
 
         # Call Groq Vision
-        result = analyze_receipt_image(image_base64)
+        result = await analyze_receipt_image(image_base64)
 
         # Delete status message
         await status_msg.delete()
@@ -913,7 +913,7 @@ async def handle_insights(update_or_query, user_id, edit=False):
     status_msg = await safe_edit_or_reply(update_or_query, "💡 Running AI analysis on your monthly transactions... ⏳")
 
     # Call AI insights
-    insights = generate_financial_insights(
+    insights = await generate_financial_insights(
         summary_data=summary_data,
         categories_data=categories_data,
         recent_txns=recent_txns,
